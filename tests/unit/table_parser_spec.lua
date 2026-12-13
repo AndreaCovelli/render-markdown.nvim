@@ -7,21 +7,44 @@ describe('table parser', function()
     it('distributes space largely evently', function()
         assert.same(
             { 8, 20, 20 },
-            Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 48)
+            Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 48, {}, 1)
         )
         assert.same(
             { 4, 4, 3 },
-            Parser.allocate({ 10, 10, 10 }, { 3, 3, 3 }, 11)
+            Parser.allocate({ 10, 10, 10 }, { 3, 3, 3 }, 11, {}, 1)
         )
         assert.same(
             { 4, 4, 4 },
-            Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 12)
+            Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 12, {}, 1)
         )
         assert.same(
             { 8, 20, 60 },
-            Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 100)
+            Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 100, {}, 1)
         )
-        assert.same(nil, Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 11))
+        assert.same(nil, Parser.allocate({ 8, 20, 60 }, { 4, 4, 4 }, 11, {}, 1))
+    end)
+
+    it('gives width to the columns that make rows tall', function()
+        local function cell(text)
+            return Parser.units({ { text, 'Normal' } })
+        end
+        local long = 'one two three four five six seven eight nine ten'
+        local cells = {
+            { cell('aa bb'), cell('cc dd'), cell(long) },
+            { cell('ee ff'), cell('gg hh'), cell(long) },
+        }
+        -- evenly shared: 14 each, so the long cell wraps to 5 lines
+        local widths = Parser.allocate({ 7, 7, 51 }, { 3, 3, 3 }, 42, cells, 1)
+        assert.same({ 7, 7, 28 }, widths)
+        local lines = Parser.count(cells[1][3], widths[3] - 2)
+        assert.same(2, lines)
+    end)
+
+    it('counts lines and split words', function()
+        local units = Parser.units({ { 'abc defghij', 'Normal' } })
+        assert.same({ 2, 0 }, { Parser.count(units, 7) })
+        assert.same({ 3, 1 }, { Parser.count(units, 5) })
+        assert.same({ 1, 0 }, { Parser.count({}, 5) })
     end)
 
     it('breaks at word and token without losing highlights', function()
