@@ -43,6 +43,7 @@ local str = require('render-markdown.lib.str')
 ---@field text string
 ---@field highlight render.md.mark.Hl
 ---@field width integer
+---@field space boolean
 
 ---@class render.md.parser.Table
 ---@field private context render.md.request.Context
@@ -196,7 +197,14 @@ function Parser:parse(root, marks)
         local budget = env.win.width(self.context.win)
         budget = budget - (prefix_width + #cols + 1)
 
-        local widths = Parser.allocate(desired, minimum, budget)
+        local cells = {} ---@type render.md.table.Unit[][][]
+        for r, row in ipairs(rows) do
+            cells[r] = {}
+            for i, cell in ipairs(row.cells) do
+                cells[r][i] = assert(cell.units, 'missing cell units')
+            end
+        end
+        local widths = Parser.allocate(desired, minimum, budget, cells, padding)
         if not widths then
             layout.wrap = false
         else
@@ -329,6 +337,7 @@ function Parser.units(line)
                 text = char,
                 highlight = text[2],
                 width = str.width(char),
+                space = str.whitespace(char),
             }
         end
     end
@@ -346,11 +355,13 @@ function Parser.measure(units)
     return width, minimum
 end
 
----@param desired integer[]
----@param minimum integer[]
+---@param desired integer[] width of each column without wrapping, padding included
+---@param minimum integer[] narrowest width of each column, padding included
 ---@param budget integer
+---@param cells render.md.table.Unit[][][] units of each cell, by row then column
+---@param padding integer
 ---@return integer[]?
-function Parser.allocate(desired, minimum, budget)
+function Parser.allocate(desired, minimum, budget, cells, padding)
     local natural = 0
     local floor = 0
     for i, width in ipairs(desired) do
@@ -364,42 +375,107 @@ function Parser.allocate(desired, minimum, budget)
         return nil
     end
 
-    local locked = {} ---@type table<integer, true>
-    local free = #desired
-    local share = math.floor(budget / free)
-    local changed = true
-    while changed do
-        changed = false
-        for i = 1, #desired do
-            if not locked[i] and desired[i] <= share then
-                locked[i] = true
-                budget = budget - desired[i]
-                free = free - 1
-                changed = true
+    -- lines each cell of column i wraps to at a width, and the words it splits
+    local cache = {} ---@type table<integer, table<integer, { [1]: integer[], [2]: integer }>>
+    ---@param i integer
+    ---@param width integer
+    ---@return integer[], integer
+    local function measure(i, width)
+        cache[i] = cache[i] or {}
+        local entry = cache[i][width]
+        if not entry then
+            local lines = {} ---@type integer[]
+            local splits = 0
+            for r, row in ipairs(cells) do
+                local count, split = 1, 0
+                if row[i] then
+                    count, split = Parser.count(row[i], width - 2 * padding)
+                end
+                lines[r] = count
+                splits = splits + split
             end
+            entry = { lines, splits }
+            cache[i][width] = entry
         end
-        share = math.floor(budget / free)
+        return entry[1], entry[2]
     end
 
     local widths = {} ---@type integer[]
-    for i, width in ipairs(desired) do
-        widths[i] = locked[i] and width or share
+    for i, width in ipairs(minimum) do
+        widths[i] = width
     end
 
-    -- share any leftover budget arbitrarily
-    budget = budget - (free * share)
-    for i = 1, budget do
-        widths[i] = widths[i] + 1
+    -- Cost of the table with column i at a width: rendered lines plus split
+    -- words, a split word reading about as badly as two extra lines. rest holds
+    -- the tallest cell of each row outside column i.
+    ---@param i integer
+    ---@param width integer
+    ---@param rest integer[]
+    ---@return integer
+    local function cost(i, width, rest)
+        local lines, splits = measure(i, width)
+        local total = 2 * splits
+        for r = 1, #cells do
+            total = total + math.max(rest[r], lines[r])
+        end
+        return total
     end
 
+    -- Repeatedly widen the column that removes the most cost per cell. When no
+    -- column can remove any, widen the next column that still wraps, so that
+    -- leftover space is shared evenly.
+    local spare = budget - floor
+    local turn = 0
+    while spare > 0 do
+        local best, best_i, best_k = 0, nil, 0
+        for i = 1, #widths do
+            local limit = math.min(spare, desired[i] - widths[i])
+            if limit > 0 then
+                local rest = {} ---@type integer[]
+                local lowest = 0
+                for r = 1, #cells do
+                    local tallest = 1
+                    for j = 1, #widths do
+                        if j ~= i then
+                            local lines = measure(j, widths[j])
+                            tallest = math.max(tallest, lines[r])
+                        end
+                    end
+                    rest[r] = tallest
+                    lowest = lowest + tallest
+                end
+                local current = cost(i, widths[i], rest)
+                for k = 1, limit do
+                    local after = cost(i, widths[i] + k, rest)
+                    local gain = (current - after) / k
+                    if gain > best then
+                        best, best_i, best_k = gain, i, k
+                    end
+                    -- wider only spreads the same gain over more cells
+                    if after == lowest then
+                        break
+                    end
+                end
+            end
+        end
+        if not best_i then
+            repeat
+                turn = turn % #widths + 1
+            until widths[turn] < desired[turn]
+            best_i, best_k = turn, 1
+        end
+        widths[best_i] = widths[best_i] + best_k
+        spare = spare - best_k
+    end
     return widths
 end
 
+---@private
 ---@param units render.md.table.Unit[]
 ---@param width integer
----@return render.md.mark.Line[]
-function Parser.wrap(units, width)
-    local result = {} ---@type render.md.mark.Line[]
+---@return { [1]: integer, [2]: integer }[] first and last unit of each line
+function Parser.ranges(units, width)
+    local result = {} ---@type { [1]: integer, [2]: integer }[]
     local first = 1
     while first <= #units do
         local last = first - 1
@@ -408,7 +484,7 @@ function Parser.wrap(units, width)
         while last < #units and used + units[last + 1].width <= width do
             last = last + 1
             used = used + units[last].width
-            if str.whitespace(units[last].text) then
+            if units[last].space then
                 space = last
             end
         end
@@ -416,15 +492,49 @@ function Parser.wrap(units, width)
         local next_unit = last + 1
         if
             last < #units
-            and not str.whitespace(units[last + 1].text)
+            and not units[last + 1].space
             and space
             and space > first
         then
             last = space - 1
             next_unit = space + 1
         end
+        result[#result + 1] = { first, last }
+        first = next_unit
+        while first <= #units and units[first].space do
+            first = first + 1 ---@type integer
+        end
+    end
+    return result
+end
+
+---@param units render.md.table.Unit[]
+---@param width integer
+---@return integer lines, integer splits lines units wrap to, words split across lines
+function Parser.count(units, width)
+    local ranges = Parser.ranges(units, width)
+    local splits = 0
+    for _, range in ipairs(ranges) do
+        local last = range[2]
+        if
+            last < #units
+            and not units[last].space
+            and not units[last + 1].space
+        then
+            splits = splits + 1
+        end
+    end
+    return math.max(#ranges, 1), splits
+end
+
+---@param units render.md.table.Unit[]
+---@param width integer
+---@return render.md.mark.Line[]
+function Parser.wrap(units, width)
+    local result = {} ---@type render.md.mark.Line[]
+    for _, range in ipairs(Parser.ranges(units, width)) do
         local line = {} ---@type render.md.mark.Line
-        for i = first, last do
+        for i = range[1], range[2] do
             local unit = units[i]
             local previous = line[#line]
             if previous and vim.deep_equal(previous[2], unit.highlight) then
@@ -434,10 +544,6 @@ function Parser.wrap(units, width)
             end
         end
         result[#result + 1] = line
-        first = next_unit
-        while first <= #units and str.whitespace(units[first].text) do
-            first = first + 1 ---@type integer
-        end
     end
     return #result > 0 and result or { {} }
 end
