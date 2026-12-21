@@ -17,6 +17,9 @@ M.cache = {}
 ---called from state on setup
 function M.setup()
     -- clear marks and reset cache
+    for _, decorator in pairs(M.cache) do
+        decorator:close()
+    end
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
         vim.api.nvim_buf_clear_namespace(buf, M.ns, 0, -1)
     end
