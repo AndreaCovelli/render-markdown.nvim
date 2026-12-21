@@ -235,7 +235,7 @@ describe('table wrapping', function()
 
     it('grid', function()
         util.setup.text(mixed, {
-            pipe_table = { cell = 'trimmed', grid = true },
+            pipe_table = { cell = 'trimmed', grid = true, wrap_gap = true },
         })
         util.assert_screen({
             'BEFORE',
@@ -249,6 +249,27 @@ describe('table wrapping', function()
             '├───┼───┼──────────────────────────────┤',
             '│ a │ b │                          end │',
             '└───┴───┴──────────────────────────────┘',
+            'AFTER',
+        })
+    end)
+
+    it('does not add gaps when only the header wraps', function()
+        util.setup.text({
+            '',
+            '| A | one two three four five six seven eight nine ten |',
+            '| - | - |',
+            '| x | short |',
+            '| y | end |',
+            'AFTER',
+        }, { pipe_table = { cell = 'trimmed', wrap_gap = true } })
+        util.assert_screen({
+            '┌───┬──────────────────────────────────┐',
+            '│ A │ one two three four five six      │',
+            '│   │ seven eight nine ten             │',
+            '├───┼──────────────────────────────────┤',
+            '│ x │ short                            │',
+            '│ y │ end                              │',
+            '└───┴──────────────────────────────────┘',
             'AFTER',
         })
     end)
@@ -292,6 +313,71 @@ describe('table wrapping', function()
             '│ 1 │ 2 │',
             '│ 3 │ 4 │',
             '└───┴───┘',
+            'AFTER',
+        })
+    end)
+
+    it('adds gaps only beside wrapped body rows', function()
+        util.setup.text({
+            'BEFORE',
+            '',
+            '| A | B | C |',
+            '| :- | :-: | -: |',
+            '| x | y | short |',
+            '| a | b | end |',
+            '| z | w | one two three four five six seven eight nine ten |',
+            '| z | w | one two three four five six seven eight nine ten |',
+            '| a | b | end |',
+            '| x | y | short |',
+            '',
+            'AFTER',
+        }, { pipe_table = { cell = 'trimmed', wrap_gap = true } })
+        util.assert_screen({
+            'BEFORE',
+            '┌───┬───┬──────────────────────────────┐',
+            '│ A │ B │                            C │',
+            '├━──┼━─━┼─────────────────────────────━┤',
+            '│ x │ y │                        short │',
+            '│ a │ b │                          end │',
+            '│   │   │                              │',
+            '│ z │ w │  one two three four five six │',
+            '│   │   │         seven eight nine ten │',
+            '│   │   │                              │',
+            '│ z │ w │  one two three four five six │',
+            '│   │   │         seven eight nine ten │',
+            '│   │   │                              │',
+            '│ a │ b │                          end │',
+            '│ x │ y │                        short │',
+            '└───┴───┴──────────────────────────────┘',
+            'AFTER',
+        })
+    end)
+
+    it('adds gaps beside wrapped first and last body rows', function()
+        util.setup.text({
+            'BEFORE',
+            '',
+            '| A | B | C |',
+            '| :- | :-: | -: |',
+            '| z | w | one two three four five six seven eight nine ten |',
+            '| a | b | end |',
+            '| z | w | one two three four five six seven eight nine ten |',
+            '',
+            'AFTER',
+        }, { pipe_table = { cell = 'trimmed', wrap_gap = true } })
+        util.assert_screen({
+            'BEFORE',
+            '┌───┬───┬──────────────────────────────┐',
+            '│ A │ B │                            C │',
+            '├━──┼━─━┼─────────────────────────────━┤',
+            '│ z │ w │  one two three four five six │',
+            '│   │   │         seven eight nine ten │',
+            '│   │   │                              │',
+            '│ a │ b │                          end │',
+            '│   │   │                              │',
+            '│ z │ w │  one two three four five six │',
+            '│   │   │         seven eight nine ten │',
+            '└───┴───┴──────────────────────────────┘',
             'AFTER',
         })
     end)
