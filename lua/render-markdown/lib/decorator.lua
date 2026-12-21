@@ -9,6 +9,7 @@ local replacements = require('render-markdown.lib.replacements')
 ---@field private marks render.md.Extmark[]
 ---@field private generated render.md.Extmark[]
 ---@field private tick integer?
+---@field private closed boolean
 ---@field n integer
 local Decorator = {}
 Decorator.__index = Decorator
@@ -24,7 +25,15 @@ function Decorator.new(buf)
     self.generated = {}
     self.tick = nil
     self.n = 0
+    self.closed = false
     return self
+end
+
+function Decorator:close()
+    self.closed = true
+    self.pending = nil
+    self.timer:stop()
+    self.timer:close()
 end
 
 ---@return boolean
@@ -97,6 +106,15 @@ end
 ---@param ms integer
 ---@param callback fun()
 function Decorator:schedule(debounce, ms, callback)
+    if self.closed then
+        return
+    end
+    local original = callback
+    callback = function()
+        if not self.closed then
+            original()
+        end
+    end
     if not debounce or ms <= 0 then
         vim.schedule(callback)
         return
