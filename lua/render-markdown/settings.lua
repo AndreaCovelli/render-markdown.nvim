@@ -1650,6 +1650,7 @@ M.pipe_table = {}
 ---@field cell render.md.table.Cell
 ---@field wrap boolean
 ---@field grid boolean
+---@field wrap_gap boolean
 ---@field cell_offset fun(ctx: render.md.table.cell.Context): integer
 ---@field padding integer
 ---@field min_width integer
@@ -1710,6 +1711,9 @@ M.pipe_table.default = {
     wrap = true,
     -- Draw a horizontal line between every body row.
     grid = false,
+    -- Draw an empty line between every body row when a row of the table wraps.
+    -- Ignored when grid is enabled.
+    wrap_gap = false,
     -- Adjust the computed width of table cells using custom logic.
     cell_offset = function()
         return 0
@@ -1754,6 +1758,7 @@ function M.pipe_table.schema()
         cell = { enum = M.pipe_table.cell },
         wrap = { type = 'boolean' },
         grid = { type = 'boolean' },
+        wrap_gap = { type = 'boolean' },
         cell_offset = { type = 'function' },
         padding = { type = 'number' },
         min_width = { type = 'number' },

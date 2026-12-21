@@ -30,9 +30,22 @@ end
 function Render:run()
     self:delimiter()
 
+    local wraps = {} ---@type boolean[]
+    local gap = false
+    for i, row in ipairs(self.data.rows) do
+        wraps[i] = self.data.layout.wrap and not self:row_fits(row)
+        gap = gap or wraps[i]
+    end
+    local separator = nil ---@type 'body'|'gap'?
+    if self.config.grid then
+        separator = 'body'
+    elseif self.config.wrap_gap and gap then
+        separator = 'gap'
+    end
+
     for i, row in ipairs(self.data.rows) do
         local lines = nil ---@type render.md.mark.Line[]?
-        if self.data.layout.wrap and not self:row_fits(row) then
+        if wraps[i] then
             lines = self:wrapped_row(row)
         else
             self:row(row)
@@ -43,8 +56,8 @@ function Render:run()
                 self:border_row(row, 'above', lines)
             elseif i == #self.data.rows and self.config.border_enabled then
                 self:border_row(row, 'below', lines)
-            elseif i > 1 and i < #self.data.rows and self.config.grid then
-                self:border_row(row, 'body', lines)
+            elseif i > 1 and i < #self.data.rows and separator then
+                self:border_row(row, separator, lines)
             end
         end
 
@@ -236,14 +249,14 @@ end
 
 ---@private
 ---@param row render.md.table.Row
----@param position 'above'|'body'|'below'
+---@param position 'above'|'body'|'gap'|'below'
 ---@param lines? render.md.mark.Line[]
 function Render:border_row(row, position, lines)
     local virtual = true
     local start_row = row.node.start_row
     local line = self:line()
 
-    if position == 'body' then
+    if position == 'body' or position == 'gap' then
         line:extend(self.data.prefixes[start_row])
     else
         -- needed for type narrowing
@@ -280,11 +293,19 @@ function Render:border_row(row, position, lines)
 end
 
 ---@private
----@param position 'above'|'body'|'below'
+---@param position 'above'|'body'|'gap'|'below'
 ---@param opts { delimiter?: boolean }
 ---@return render.md.mark.Line
 function Render:border_line(position, opts)
     local border = self.config.border
+    if position == 'gap' then
+        local parts = iter.list.map(self.data.cols, function(col)
+            return str.pad(col.width)
+        end)
+        local icon = border[10]
+        local text = icon .. table.concat(parts, icon) .. icon
+        return self:line():text(text, self.config.row):get()
+    end
     local indicator = self.config.alignment_indicator
     local base = border[11]
 
