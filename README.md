@@ -723,6 +723,9 @@ require('render-markdown').setup({
         wrap = true,
         -- Draw a horizontal line between every body row.
         grid = false,
+        -- Draw an empty line between every body row when a row of the table wraps.
+        -- Ignored when grid is enabled.
+        wrap_gap = false,
         -- Adjust the computed width of table cells using custom logic.
         cell_offset = function()
             return 0
@@ -1506,6 +1509,9 @@ require('render-markdown').setup({
         wrap = true,
         -- Draw a horizontal line between every body row.
         grid = false,
+        -- Draw an empty line between every body row when a row of the table wraps.
+        -- Ignored when grid is enabled.
+        wrap_gap = false,
         -- Adjust the computed width of table cells using custom logic.
         cell_offset = function()
             return 0
