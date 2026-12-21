@@ -30,43 +30,43 @@ end
 function Render:run()
     self:delimiter()
 
-    local wraps = {} ---@type boolean[]
-    local wrapped = {} ---@type table<integer, render.md.mark.Line[]>
-    local gap = false
-    for i, row in ipairs(self.data.rows) do
-        wraps[i] = self.data.layout.wrap and not self:row_fits(row)
-        if wraps[i] then
-            wrapped[i] = self:wrapped_row(row)
-            gap = gap or #wrapped[i] > 1
-        end
-    end
-    local separator = nil ---@type 'body'|'gap'?
-    if self.config.grid then
-        separator = 'body'
-    elseif self.config.wrap_gap and gap then
-        separator = 'gap'
-    end
-
+    local previous_body_wrapped = nil ---@type boolean?
     for i, row in ipairs(self.data.rows) do
         local lines = nil ---@type render.md.mark.Line[]?
-        if wraps[i] then
-            lines = wrapped[i]
+        if self.data.layout.wrap and not self:row_fits(row) then
+            lines = self:wrapped_row(row)
         else
             self:row(row)
         end
-
+        local body = row.node.type == 'pipe_table_row'
+        local multiline = lines ~= nil and #lines > 1
         if self.data.layout.valid and self:border_equal(row) then
+            if
+                body
+                and multiline
+                and self.config.wrap_gap
+                and not self.config.grid
+            then
+                if previous_body_wrapped == false then
+                    self:border_row(row, 'gap', lines, true)
+                end
+                if i < #self.data.rows then
+                    self:border_row(row, 'gap', lines)
+                end
+            end
             if i == 1 and self.config.border_enabled then
                 self:border_row(row, 'above', lines)
             elseif i == #self.data.rows and self.config.border_enabled then
                 self:border_row(row, 'below', lines)
-            elseif i > 1 and i < #self.data.rows and separator then
-                self:border_row(row, separator, lines)
+            elseif i > 1 and i < #self.data.rows and self.config.grid then
+                self:border_row(row, 'body', lines)
             end
         end
-
         if lines then
             self.marks:replace(self.config, row.node, lines)
+        end
+        if body then
+            previous_body_wrapped = multiline
         end
     end
 end
@@ -255,8 +255,10 @@ end
 ---@param row render.md.table.Row
 ---@param position 'above'|'body'|'gap'|'below'
 ---@param lines? render.md.mark.Line[]
-function Render:border_row(row, position, lines)
+---@param before? boolean
+function Render:border_row(row, position, lines, before)
     local virtual = true
+    local above = position == 'above' or before
     local start_row = row.node.start_row
     local line = self:line()
 
@@ -286,12 +288,12 @@ function Render:border_row(row, position, lines)
 
     local output = self:indent():line(true):extend(line):get()
     if lines then
-        local index = position == 'above' and 1 or #lines + 1
+        local index = above and 1 or #lines + 1
         table.insert(lines, index, output)
     else
         self.marks:add(self.config, 'virtual_lines', start_row, 0, {
             virt_lines = { output },
-            virt_lines_above = position == 'above',
+            virt_lines_above = above,
         })
     end
 end
