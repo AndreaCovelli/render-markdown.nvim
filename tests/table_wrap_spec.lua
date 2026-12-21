@@ -296,6 +296,26 @@ describe('table wrapping', function()
         })
     end)
 
+    it('does not insert gaps for a concealed long destination', function()
+        util.setup.text({
+            '',
+            '| A | B |',
+            '| - | - |',
+            '| x | [link](https://example.com/a/long/destination/that/exceeds/the/window) |',
+            '| y | short |',
+            'AFTER',
+        }, { pipe_table = { cell = 'trimmed', wrap_gap = true } })
+        util.assert_screen({
+            '┌───┬────────┐',
+            '│ A │ B      │',
+            '├───┼────────┤',
+            '│ x │ 󰖟 link │',
+            '│ y │ short  │',
+            '└───┴────────┘',
+            'AFTER',
+        })
+    end)
+
     it('virtual borders', function()
         util.setup.text(mixed, {
             pipe_table = { cell = 'trimmed', border_virtual = true },

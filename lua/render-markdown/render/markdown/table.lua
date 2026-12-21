@@ -31,10 +31,14 @@ function Render:run()
     self:delimiter()
 
     local wraps = {} ---@type boolean[]
+    local wrapped = {} ---@type table<integer, render.md.mark.Line[]>
     local gap = false
     for i, row in ipairs(self.data.rows) do
         wraps[i] = self.data.layout.wrap and not self:row_fits(row)
-        gap = gap or wraps[i]
+        if wraps[i] then
+            wrapped[i] = self:wrapped_row(row)
+            gap = gap or #wrapped[i] > 1
+        end
     end
     local separator = nil ---@type 'body'|'gap'?
     if self.config.grid then
@@ -46,7 +50,7 @@ function Render:run()
     for i, row in ipairs(self.data.rows) do
         local lines = nil ---@type render.md.mark.Line[]?
         if wraps[i] then
-            lines = self:wrapped_row(row)
+            lines = wrapped[i]
         else
             self:row(row)
         end
