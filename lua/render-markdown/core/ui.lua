@@ -97,7 +97,7 @@ function Updater:run()
     if not env.valid(self.buf, self.win) then
         return
     end
-    self.mode = env.mode.get() -- mode is only available after this point
+    self.mode = env.mode.get(self.buf) -- mode is only available after this point
     local render = self.config.enabled
         and self.config.resolved:render(self.mode)
         and env.win.view(self.win).leftcol == 0

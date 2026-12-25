@@ -106,9 +106,11 @@ end
 ---@class render.md.env.Mode
 M.mode = {}
 
+---the mode belongs to the current buffer, any other one is as in normal mode
+---@param buf integer
 ---@return string
-function M.mode.get()
-    return vim.fn.mode(true)
+function M.mode.get(buf)
+    return buf == M.buf.current() and vim.fn.mode(true) or 'n'
 end
 
 ---@param v1 render.md.Modes

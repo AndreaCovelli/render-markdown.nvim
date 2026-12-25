@@ -90,6 +90,7 @@ function M.attach(buf)
     state.attach()
 
     local events = {
+        'BufEnter',
         'BufWinEnter',
         'BufLeave',
         'CmdlineChanged',
